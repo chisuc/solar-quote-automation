@@ -1530,7 +1530,7 @@ async def parse_quote_pdf(request:Request,file:UploadFile=File(...)):
     inverter_kw=float(inverter_kw_raw.replace(",",".")) if inverter_kw_raw else None
     phase_raw=first(r"(1\s*PHA|3\s*PHA|MỘT PHA|BA PHA)",inverter_section)
     phase=("1 pha" if phase_raw and ("1" in phase_raw or "MỘT" in phase_raw.upper()) else "3 pha" if phase_raw else None)
-    battery_model=first(r"(Pylontech[^\n]*)",battery_section)
+    battery_model=first(r"((?:BYD|Pylontech)[^\n]*)",battery_section)
     battery_kwh_raw=first(r"(\d+(?:[.,]\d+)?)\s*kwh",battery_section)
     battery_kwh=float(battery_kwh_raw.replace(",",".")) if battery_kwh_raw else None
     battery_qty_raw=first(r"\bBộ\s+(\d{1,3})\b",battery_section)
@@ -1579,7 +1579,7 @@ async def parse_quote_pdf(request:Request,file:UploadFile=File(...)):
             if 9<=len(digits)<=11:
                 customer_phone=digits
                 break
-    return {"filename":name,"customer_name":customer_name,"customer_phone":customer_phone,"site_address":site_address,"subtotal":subtotal,"vat":vat,"total_including_vat":total,"panel_brand":panel_brand,"panel_wp":panel_wp,"panel_qty":panel_qty,"inverter_model":inverter_model,"inverter_kw":inverter_kw,"phase":phase,"battery_model":battery_model,"battery_kwh":battery_kwh,"battery_qty":battery_qty,"method":method,"page_count":len(reader.pages)}
+    return {"filename":name,"customer_name":customer_name,"customer_phone":customer_phone,"site_address":site_address,"subtotal":subtotal,"vat":vat,"total_including_vat":total,"panel_brand":panel_brand,"panel_wp":panel_wp,"panel_qty":panel_qty,"inverter_model":inverter_model,"inverter_kw":inverter_kw,"phase":phase,"battery_model":battery_model,"battery_type":("BYD" if battery_model and re.search(r"\bBYD\b",battery_model,re.I) else "Pylontech" if battery_model and re.search(r"Pylontech",battery_model,re.I) else None),"battery_kwh":battery_kwh,"battery_qty":battery_qty,"method":method,"page_count":len(reader.pages)}
 
 
 @app.post("/api/pvwatts")
