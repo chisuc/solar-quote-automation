@@ -2669,7 +2669,7 @@ async def create_presentation_report(pid:str,request:Request):
                         break
                 from pathlib import Path as _Path
                 asset_dir=_Path(__file__).resolve().parent/"assets"
-                inv_image=asset_dir/("solis_1ph.png" if phase_label=="1 pha" else "solis_3ph.png")
+                inv_image=asset_dir/("solis_1ph.jpg" if phase_label=="1 pha" else "solis_3ph.jpg")
                 if inv_image.exists() and len(slide9.shapes)>11 and slide9.shapes[11].shape_type==MSO_SHAPE_TYPE.PICTURE:
                     _ppt_replace_picture(slide9,slide9.shapes[11],inv_image.read_bytes())
 
@@ -2692,7 +2692,7 @@ async def create_presentation_report(pid:str,request:Request):
                     _ppt_set_shape_text(sh,battery_text)
                     break
             from pathlib import Path as _Path
-            battery_image=_Path(__file__).resolve().parent/"assets"/("byd.png" if battery_type=="BYD" else "pylontech.png")
+            battery_image=_Path(__file__).resolve().parent/"assets"/("byd.jpg" if battery_type=="BYD" else "pylontech.jpg")
             if battery_image.exists() and len(slide9.shapes)>9 and slide9.shapes[9].shape_type==MSO_SHAPE_TYPE.PICTURE:
                 _ppt_replace_picture(slide9,slide9.shapes[9],battery_image.read_bytes())
 
