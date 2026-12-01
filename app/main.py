@@ -2381,7 +2381,10 @@ async def create_presentation_report(pid:str,request:Request):
         if len(slide3.shapes)>7 and slide3.shapes[7].has_text_frame:
             savings_paragraphs=slide3.shapes[7].text_frame.paragraphs
             if len(savings_paragraphs)>2:
-                numeric_runs=[run for run in savings_paragraphs[2].runs if re.search(r"\d",run.text)]
+                savings_runs=savings_paragraphs[2].runs
+                for run in savings_runs:
+                    run.text=re.sub(r"(?i)lên\s+đến","từ",run.text)
+                numeric_runs=[run for run in savings_runs if re.search(r"\d",run.text)]
                 if numeric_runs:
                     numeric_runs[0].text=savings_range_text
                     for run in numeric_runs[1:]: run.text=""
