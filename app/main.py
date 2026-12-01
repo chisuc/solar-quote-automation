@@ -1530,7 +1530,7 @@ async def parse_quote_pdf(request:Request,file:UploadFile=File(...)):
     inverter_kw=float(inverter_kw_raw.replace(",",".")) if inverter_kw_raw else None
     phase_raw=first(r"(1\s*PHA|3\s*PHA|MỘT PHA|BA PHA)",inverter_section)
     phase=("1 pha" if phase_raw and ("1" in phase_raw or "MỘT" in phase_raw.upper()) else "3 pha" if phase_raw else None)
-    battery_model=first(r"(Pylontech[^\n]*)",battery_section)
+    battery_model=first(r"((?:BYD|Pylontech)[^\n]*)",battery_section)
     battery_kwh_raw=first(r"(\d+(?:[.,]\d+)?)\s*kwh",battery_section)
     battery_kwh=float(battery_kwh_raw.replace(",",".")) if battery_kwh_raw else None
     battery_qty_raw=first(r"\bBộ\s+(\d{1,3})\b",battery_section)
@@ -1579,7 +1579,7 @@ async def parse_quote_pdf(request:Request,file:UploadFile=File(...)):
             if 9<=len(digits)<=11:
                 customer_phone=digits
                 break
-    return {"filename":name,"customer_name":customer_name,"customer_phone":customer_phone,"site_address":site_address,"subtotal":subtotal,"vat":vat,"total_including_vat":total,"panel_brand":panel_brand,"panel_wp":panel_wp,"panel_qty":panel_qty,"inverter_model":inverter_model,"inverter_kw":inverter_kw,"phase":phase,"battery_model":battery_model,"battery_kwh":battery_kwh,"battery_qty":battery_qty,"method":method,"page_count":len(reader.pages)}
+    return {"filename":name,"customer_name":customer_name,"customer_phone":customer_phone,"site_address":site_address,"subtotal":subtotal,"vat":vat,"total_including_vat":total,"panel_brand":panel_brand,"panel_wp":panel_wp,"panel_qty":panel_qty,"inverter_model":inverter_model,"inverter_kw":inverter_kw,"phase":phase,"battery_model":battery_model,"battery_type":("BYD" if battery_model and re.search(r"\bBYD\b",battery_model,re.I) else "Pylontech" if battery_model and re.search(r"Pylontech",battery_model,re.I) else None),"battery_kwh":battery_kwh,"battery_qty":battery_qty,"method":method,"page_count":len(reader.pages)}
 
 
 @app.post("/api/pvwatts")
@@ -2638,6 +2638,63 @@ async def create_presentation_report(pid:str,request:Request):
             collage=_ppt_photo_collage(images,ratio)
             if collage: _ppt_replace_picture(slide,shape,collage)
         replace_at(3,8,real); replace_at(3,9,layout)
+
+        # Slide 9: update inverter details and battery image/text only.
+        # Keep the PV panel image and all other slide elements unchanged.
+        slide9=prs.slides[8]
+        inv_model=str(p.get("invModel") or p.get("inverter_model") or "").strip()
+        inv_kw=p.get("invKw") or p.get("inverter_kw")
+        inv_phase=str(p.get("phase") or "").strip().lower()
+        inv_is_solis=bool(re.search(r"\bSOLIS\b",inv_model,re.I))
+        if inv_is_solis:
+            try: inv_power=float(str(inv_kw).replace(",","."))
+            except (TypeError,ValueError): inv_power=None
+            if not inv_phase:
+                inv_phase="3 pha" if re.search(r"3\s*pha|3ph",inv_model,re.I) else "1 pha" if re.search(r"1\s*pha|1ph",inv_model,re.I) else ""
+            if inv_power is None:
+                m=re.search(r"(\d+(?:[.,]\d+)?)\s*kW",inv_model,re.I)
+                if m: inv_power=float(m.group(1).replace(",","."))
+            if inv_power is not None and inv_phase:
+                phase_label="1 pha" if "1" in inv_phase else "3 pha"
+                power_label=f"{inv_power:g}kW"
+                voltage=("220 V / 230 V" if phase_label=="1 pha" else
+                         "3/N/PE, 220 V / 380 V; 3/N/PE, 230 V / 400 V")
+                inverter_text=(f"Biến tần: Inverter hybrid SOLIS {phase_label} {power_label}\n"
+                               f"-Cấp điện áp: {voltage}\n"
+                               "- Kết nối : Theo dõi qua máy tính, điện thoại Mobile\n"
+                               "- Cấp bảo vệ : IP66")
+                for sh in slide9.shapes:
+                    if sh.has_text_frame and re.search(r"Biến tần\s*:",sh.text,re.I):
+                        _ppt_set_shape_text(sh,inverter_text)
+                        break
+                from pathlib import Path as _Path
+                asset_dir=_Path(__file__).resolve().parent/"assets"
+                inv_image=asset_dir/("solis_1ph.jpg" if phase_label=="1 pha" else "solis_3ph.jpg")
+                if inv_image.exists() and len(slide9.shapes)>11 and slide9.shapes[11].shape_type==MSO_SHAPE_TYPE.PICTURE:
+                    _ppt_replace_picture(slide9,slide9.shapes[11],inv_image.read_bytes())
+
+        battery_model=str(p.get("batModel") or p.get("battery_model") or "").strip()
+        battery_type=("BYD" if re.search(r"\bBYD\b",battery_model,re.I) else
+                      "Pylontech" if re.search(r"Pylontech",battery_model,re.I) else "")
+        if battery_type:
+            if battery_type=="BYD":
+                battery_text=("Pin Lưu Trữ BYD\n"
+                              "- Kích thước: 195 x 625 x 285 mm – 45 kg.\n"
+                              "- Tiêu chuẩn: IEC62619, IEC62040-1, UN38.3, CE, CEC listed, TÜV\n"
+                              "- Bảo hành: 10 năm.")
+            else:
+                battery_text=("Pin Lưu Trữ Pylontech Fidus\n"
+                              "- Kích thước: 435 x 240 x 900 mm – 130 kg.\n"
+                              "- Tiêu chuẩn: IEC62619, IEC63056, UN38.3, EMC/CE\n"
+                              "- Bảo hành: 10 năm.")
+            for sh in slide9.shapes:
+                if sh.has_text_frame and re.search(r"Pin\s+Lưu\s+Trữ",sh.text,re.I):
+                    _ppt_set_shape_text(sh,battery_text)
+                    break
+            from pathlib import Path as _Path
+            battery_image=_Path(__file__).resolve().parent/"assets"/("byd.jpg" if battery_type=="BYD" else "pylontech.jpg")
+            if battery_image.exists() and len(slide9.shapes)>9 and slide9.shapes[9].shape_type==MSO_SHAPE_TYPE.PICTURE:
+                _ppt_replace_picture(slide9,slide9.shapes[9],battery_image.read_bytes())
 
         # Slide 10: fill the project summary table from the saved project and recalculated PTTC.
         slide10=prs.slides[9]
