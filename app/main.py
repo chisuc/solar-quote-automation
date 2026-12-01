@@ -2479,11 +2479,10 @@ async def create_presentation_report(pid:str,request:Request):
         from pptx.oxml.xmlchemy import OxmlElement
         from pptx.oxml.ns import qn
 
-        # Remove every pre-existing table on slide 5 (including stale project data).
-        for old_shape in list(slide5.shapes):
-            if old_shape.has_table:
-                old_shape._element.getparent().remove(old_shape._element)
-
+        # The original UR summary on the right is a single raster image, not a
+        # native PowerPoint table. Remove that old image by its overlap with the
+        # exact area reserved for the replacement table; keep the new UR chart,
+        # header/logo images, and unrelated slide artwork intact.
         if picture_candidates:
             # Match the table's location to the actual chart frame on this slide.
             table_left=chart_frame.left+chart_frame.width+Inches(0.18)
@@ -2494,6 +2493,25 @@ async def create_presentation_report(pid:str,request:Request):
             table_height=sum(row_heights)
             table_top=chart_frame.top+(chart_frame.height-table_height)//2
             table_top=max(Inches(0.55),min(table_top,prs.slide_height-table_height-Inches(0.25)))
+
+            table_right_edge=table_left+table_width
+            table_bottom=table_top+table_height
+            for old_shape in list(slide5.shapes):
+                if old_shape.shape_type != MSO_SHAPE_TYPE.PICTURE or old_shape is chart_frame:
+                    continue
+                overlap_w=max(0,min(old_shape.left+old_shape.width,table_right_edge)-max(old_shape.left,table_left))
+                overlap_h=max(0,min(old_shape.top+old_shape.height,table_bottom)-max(old_shape.top,table_top))
+                overlap_area=overlap_w*overlap_h
+                old_area=max(1,old_shape.width*old_shape.height)
+                if overlap_area/old_area >= 0.15:
+                    old_shape._element.getparent().remove(old_shape._element)
+
+        # Also remove any native table objects left by older template versions.
+        for old_shape in list(slide5.shapes):
+            if old_shape.has_table:
+                old_shape._element.getparent().remove(old_shape._element)
+
+        if picture_candidates:
 
             # Six rows: four key/value rows, a merged yellow title row, and a
             # merged total-value row, matching the supplied reference image.
