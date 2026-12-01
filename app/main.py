@@ -2374,7 +2374,7 @@ async def create_presentation_report(pid:str,request:Request):
         savings_min=max(0,min(100,monthly_min/monthly_load*100))
         savings_max=max(0,min(100,monthly_average/monthly_load*100))
         def pct_round(value):
-            return int(math.floor(value+0.5))
+            return int(value+0.5)
         savings_low=pct_round(min(savings_min,savings_max))
         savings_high=pct_round(max(savings_min,savings_max))
         savings_range_text=f"{savings_low}% đến {savings_high}%"
