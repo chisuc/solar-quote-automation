@@ -2353,14 +2353,38 @@ async def create_presentation_report(pid:str,request:Request):
             if para.runs:
                 para.runs[0].text=f"TP.HCM ngày {quote_date_display}, hiệu lực đến ngày {valid_date_display}"
                 for run in para.runs[1:]: run.text=""
-        # Slide 3: update only self-consumption and 30-year savings from PTTC present!R133.
+        # Slide 3: show a realistic PVWatts-based monthly bill-offset range.
+        # Lower bound = lowest PVWatts month / customer's average monthly consumption.
+        # Upper bound = average PVWatts month (annual / 12) / monthly consumption.
         slide3=prs.slides[2]
-        percent_text=fmt(self_use,1).rstrip("0").rstrip(",")+"%"
+        pv_monthly=(p.get("pvwattsResult") or {}).get("monthly") or []
+        if monthly_load<=0:
+            raise HTTPException(409,"Chưa có điện năng tiêu thụ trung bình tháng hợp lệ để tính tỷ lệ tiết kiệm trên slide 3.")
+        if len(pv_monthly)!=12:
+            raise HTTPException(409,"Thiếu dữ liệu sản lượng PVWatts đủ 12 tháng. Hãy chạy lại mô phỏng PVWatts trước khi xuất PowerPoint.")
+        try:
+            pv_monthly=[float(value) for value in pv_monthly]
+            pv_annual=float((p.get("pvwattsResult") or {}).get("annual") or sum(pv_monthly))
+        except (TypeError,ValueError):
+            raise HTTPException(409,"Dữ liệu sản lượng PVWatts không hợp lệ. Hãy chạy lại mô phỏng trước khi xuất PowerPoint.")
+        if any(value<0 for value in pv_monthly) or pv_annual<=0:
+            raise HTTPException(409,"Sản lượng PVWatts không hợp lệ để tính tỷ lệ tiết kiệm.")
+        monthly_min=min(pv_monthly)
+        monthly_average=pv_annual/12
+        savings_min=max(0,min(100,monthly_min/monthly_load*100))
+        savings_max=max(0,min(100,monthly_average/monthly_load*100))
+        def pct_round(value):
+            return int(math.floor(value+0.5))
+        savings_low=pct_round(min(savings_min,savings_max))
+        savings_high=pct_round(max(savings_min,savings_max))
+        savings_range_text=f"{savings_low}% đến {savings_high}%"
         if len(slide3.shapes)>7 and slide3.shapes[7].has_text_frame:
-            numeric_runs=[run for run in slide3.shapes[7].text_frame.paragraphs[2].runs if re.search(r"\d",run.text)]
-            if numeric_runs:
-                numeric_runs[0].text=percent_text
-                for run in numeric_runs[1:]: run.text=""
+            savings_paragraphs=slide3.shapes[7].text_frame.paragraphs
+            if len(savings_paragraphs)>2:
+                numeric_runs=[run for run in savings_paragraphs[2].runs if re.search(r"\d",run.text)]
+                if numeric_runs:
+                    numeric_runs[0].text=savings_range_text
+                    for run in numeric_runs[1:]: run.text=""
         report_id=str(p.get("financialReportId") or "").strip()
         pttc_rows=sb_request("GET",db("uploads"),params={"id":f"eq.{report_id}","pid":f"eq.{pid}","select":"name,path"}).json() if report_id else []
         if not pttc_rows:
